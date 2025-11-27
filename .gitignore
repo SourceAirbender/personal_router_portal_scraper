@@ -1,0 +1,8 @@
+data/
+bin/linux-x64/chrome-linux64__unused/*
+bin/linux-x64/chrome-headless-shell-linux64/*
+bin/debs/*
+Dockerfile.offline_version
+.git.forpersonal/
+.git.forgithub/
+.env

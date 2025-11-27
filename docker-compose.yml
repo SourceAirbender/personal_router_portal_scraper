@@ -1,0 +1,60 @@
+services:
+  exporter:
+    build: .
+    image: router-stack:v141-frozen
+    container_name: router_exporter
+    working_dir: /app
+    environment:
+      - ROUTER_URL=${ROUTER_URL}
+      - ROUTER_PASSWORD=${ROUTER_PASSWORD}
+      - STATE_FILE=/data/client_state.json
+      - DEBUG_DIR=/data/debug
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - EXPORT_PORT=${EXPORT_PORT:-9898}
+      - USE_USER_DATA_DIR=${USE_USER_DATA_DIR:-false}
+    command: ["python", "prometheus_router_exporter.py"]
+    volumes:
+      - ./data:/data
+    ports:
+      - "${EXPORT_PORT:-9898}:9898"
+    restart: unless-stopped
+    shm_size: "2gb"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9898/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  scheduler:
+    build: .
+    image: router-stack:v141-frozen
+    container_name: router_scraper_scheduler
+    working_dir: /app
+    # Use host networking so the scraper can reach 192.168.1.1 like the VM can
+    network_mode: "host"
+    environment:
+      - HEADLESS=${HEADLESS}
+      - ROUTER_URL=${ROUTER_URL}
+      - ROUTER_PASSWORD=${ROUTER_PASSWORD}
+      - STATE_FILE=/data/client_state.json        # <-- pin it
+      - DEBUG_DIR=/data/debug                     # <-- so dumps land in the volume
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - KEEP_DEBUG_CYCLES=${KEEP_DEBUG_CYCLES:-3}
+      # Binary/driver paths are already set by image ENV to the vendored copies
+    command: >
+      /bin/sh -lc "
+      while true; do
+        echo '--- running scrape ---';
+        python /app/scraper_archer_router.py || echo 'scrape failed';
+        echo '--- sleeping 20m ---';
+        sleep 1200;
+      done"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    shm_size: "2gb"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys; sys.exit(0 if os.path.exists('/data/client_state.json') else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
